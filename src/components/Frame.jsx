@@ -16,9 +16,9 @@ const VARIANTS = {
   },
   lb: {
     ratio: 0.5625,
-    art: { '--top': `url(${lbTop})`, '--bottom': `url(${lbBottom})` },
-    cls: 'frame-lb pt-[17vw] pb-[32vw] landscape:pt-17 landscape:pb-32',
-    body: 'justify-start', // table grows down from under the title
+    art: { '--top': `url(${lbTop})`, '--bottom': `url(${lbBottom})`, '--land': `url(${regLand})` },
+    cls: 'frame-lb pt-[17vw] pb-[32vw] landscape:pt-6 landscape:pb-6',
+    body: 'justify-center', // title + table centred between logo and hashtag
   },
 }
 
@@ -27,7 +27,7 @@ export default function Frame({ variant, children }) {
   const v = VARIANTS[variant]
   return (
     <main className={`frame ${v.cls}`} style={{ '--ratio': v.ratio, ...v.art }}>
-      <img className="ml-[4vw] w-[43vw] landscape:ml-4 landscape:w-43" src={logo} alt="TVS Apache" />
+      <img className="w-[43vw] landscape:w-43" src={logo} alt="TVS Apache" />
       <div className={`flex w-full flex-1 flex-col items-center ${v.body}`}>{children}</div>
       <p className="mt-6 text-tag font-bold italic">
         #Tu<span className="text-brand">Race</span>Laga

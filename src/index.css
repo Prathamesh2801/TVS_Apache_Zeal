@@ -24,6 +24,8 @@
   --text-label: calc(var(--spacing) * 3);
   --text-cell: calc(var(--spacing) * 2.7);
   --text-head: calc(var(--spacing) * 2.4);
+  --text-row: calc(var(--spacing) * 3.2); /* leaderboard rows */
+  --text-rowhead: calc(var(--spacing) * 2.7);
 }
 
 body { background: var(--color-ink); color: #fff; font: 600 16px var(--font-gilroy); }
@@ -32,9 +34,9 @@ body { background: var(--color-ink); color: #fff; font: 600 16px var(--font-gilr
    --spacing is the content unit, so every spacing/size utility inside (w-43, gap-3.5…) scales with it.
    - Portrait: art bands span the full width (anchored top/bottom); the content unit fits whichever
      side is limiting (width, or height x design ratio), so wide tablets (3:4, 10:16) still fit.
-   - Landscape registration: the TFT art covers the screen; content sits in its free centre column
-     (26%-58% of the art's width, between the rider and the strokes).
-   - Landscape leaderboard: pillarboxed at the design ratio (the TV is portrait). */
+   - Landscape (both pages): the TFT art covers the screen, shifted so its free column between the
+     rider and the strokes (centred at 42% of the art's width) sits in the middle of the screen; the
+     content is centred there, --half of the art's width either side (wider for the leaderboard). */
 @layer components {
   .frame {
     --spacing: min(1vw, calc(1dvh * var(--ratio)));
@@ -44,20 +46,25 @@ body { background: var(--color-ink); color: #fff; font: 600 16px var(--font-gilr
     align-items: center;
     background: var(--top) top / 100% auto no-repeat, var(--bottom) bottom / 100% auto no-repeat, var(--color-ink);
   }
+  /* Portrait leaderboard (the TV, 9:16). Paddings + logo take 63.3vw of height (they scale with width);
+     title + hashtag ~43 units (incl. a little air); the table (header + 5 or 6 rows + trailing dividers) is always 69.5 units.
+     --u: page unit, shrunk on wide portraits (3:4) so it all fits. The table gets its own, larger
+     unit to fill the height left over (rows get taller, text bigger), capped at 1.1vw: the table's width
+     doesn't grow, so beyond that the header words stop fitting their columns. */
+  @media (orientation: portrait) {
+    .frame-lb { --u: min(1vw, calc((100dvh - 63.3vw) / 113)); --spacing: var(--u); }
+    .frame-lb .lb-table { --spacing: max(var(--u), min(1.1vw, calc((100dvh - 63.3vw - 43 * var(--u)) / 69.5))); }
+  }
   @media (orientation: landscape) {
-    .frame-reg {
-      --iw: max(100vw, calc(100dvh * 16 / 9)); /* rendered width of the 16:9 art under `cover` */
-      --spacing: min(calc(var(--iw) * 0.0049), calc(1dvh * 0.83));
-      padding-left: calc(var(--iw) * 0.26);
-      padding-right: calc(100vw - var(--iw) * 0.58);
-      background: var(--land) left center / cover no-repeat, var(--color-ink);
+    .frame-reg, .frame-lb {
+      /* art width: tall enough to cover, and wide enough that 42% of it reaches past the screen's middle
+         (50vw / 0.42 = 119vw) so the shifted art still covers the left edge */
+      --iw: max(119.05vw, calc(100dvh * 16 / 9));
+      padding-inline: calc(50vw - var(--iw) * var(--half));
+      background: var(--land) calc(50vw - var(--iw) * 0.42) center / var(--iw) auto no-repeat, var(--color-ink);
     }
-    .frame-lb {
-      --w: calc(100dvh * var(--ratio));
-      --spacing: calc(var(--w) / 100);
-      width: var(--w);
-      margin-inline: auto;
-    }
+    .frame-reg { --half: 0.16; --spacing: min(calc(var(--iw) * 0.0049), calc(1dvh * 0.83)); }
+    .frame-lb { --half: 0.195; --spacing: min(calc(var(--iw) * 0.0039), calc(1dvh * 0.72)); }
   }
 }
 

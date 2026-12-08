@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AnimatePresence, MotionConfig, animate as animateValue, motion, useAnimate } from 'framer-motion'
 import { HiSpeakerWave } from 'react-icons/hi2'
 import { getLeaderboard } from '../services/api'
@@ -14,19 +14,37 @@ const fmt = (v) => +Number(v).toFixed(1)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const sound = new Audio(newLeaderSound)
 
-// Vertical layout of the table in --spacing units; must match the classes below
-// (header h-5.5 + mb-3, rows h-5.5 + mb-2, gap row text-label leading-none + mb-2).
-const HEADER_U = 8.5
-const ROW_U = 7.5
-const GAP_U = 5
+// Vertical layout of the table in --spacing units; must match the classes below (header h-6.5 + mb-3,
+// rows h-6.5). The rows always fill ROWS_U: 5 rows spread out, and when the latest finisher is appended
+// below the top 5 the 6 rows close up (equal gaps either way). The "•••" marker sits in the row gap.
+const HEADER_U = 9.5
+const ROW_H = 6.5
+const ROWS_U = 54 // = 6 x (6.5 row + 2.5 gap); 5 rows get 4.3 gaps
+const pitch = (n) => ROWS_U / Math.max(n, TOP) // row + gap for n rows shown
 
 const spring = { type: 'spring', stiffness: 260, damping: 30 }
 
 // Same column edges as DIVIDERS: 3.7% left pad, 5.1% right pad, fr = column widths.
 // No position class here: real rows add `relative`, the flying card `absolute`.
+// Cells never cut their text: one line, and fitCells shrinks any that is wider than its column.
 const row =
-  'grid grid-cols-[10.2fr_34.4fr_15.6fr_15.5fr_15.5fr] items-center pl-[3.7%] pr-[5.1%] text-center font-bold italic [&>span]:truncate [&>span]:px-1'
+  'grid grid-cols-[10.2fr_34.4fr_15.6fr_15.5fr_15.5fr] items-center pl-[3.7%] pr-[5.1%] text-center font-bold italic [&>span]:overflow-hidden [&>span]:whitespace-nowrap [&>span]:px-1'
+// Names may wrap to a second line (full row height) before fitCells shrinks them.
+const nameCell = 'flex h-full items-center justify-center whitespace-normal! leading-none [overflow-wrap:anywhere]'
 const latestRow = 'animate-glow outline-2 -outline-offset-2 outline-cream'
+
+// Shrink the font of any cell whose text doesn't fit its column (or, for a wrapping name, the row
+// height): long names, big numbers, narrow screens. Data is never cut. A few passes, since the
+// ratio is approximate (padding, rounding, rewrapping).
+function fitCells(root) {
+  root?.querySelectorAll('[data-fit] > span').forEach((el) => {
+    el.style.fontSize = ''
+    for (let i = 0; i < 4 && (el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight); i++) {
+      const k = Math.min(el.clientWidth / el.scrollWidth, el.clientHeight / el.scrollHeight)
+      el.style.fontSize = `${parseFloat(getComputedStyle(el).fontSize) * k - 0.5}px`
+    }
+  })
+}
 
 // Rank number that rolls in whenever it changes. `fast`: the flying card's counter, which ticks
 // every ~0.25s, so the roll must finish well within a step.
@@ -50,7 +68,8 @@ export default function LeaderboardPage() {
   const [rows, setRows] = useState(null)
   const [fresh, setFresh] = useState(() => new Set()) // ids that arrived at the latest update
   const [landedId, setLandedId] = useState(null) // the introduced rider: their real row appears in place, no slide-in
-  const [intro, setIntro] = useState(null) // { star, data, added } while the entrance sequence runs
+  const [intro, setIntro] = useState(null) // { star, data, added, from } while the entrance sequence runs
+  const [spread, setSpread] = useState(TOP) // rows the gaps are sized for (see pitch)
   const [shownRank, setShownRank] = useState(1) // the flying card's counter
   const [counting, setCounting] = useState(false) // fast count past the gap: plain number, no roll
   const [soundBlocked, setSoundBlocked] = useState(false)
@@ -69,6 +88,7 @@ export default function LeaderboardPage() {
   function commit(data, added, landed = null) {
     setFresh(new Set(added.map((r) => r.id)))
     setLandedId(landed)
+    setSpread(data.length)
     setRows(data)
   }
 
@@ -81,7 +101,9 @@ export default function LeaderboardPage() {
     const star = added.find((r) => r.Is_Latest)
     if (star) {
       busy.current = true
-      setIntro({ star, data, added })
+      // the rows close up now if the new rider adds a 6th row, so their slot is free when they land
+      setSpread(Math.max(rows?.length ?? 0, data.length))
+      setIntro({ star, data, added, from: rows?.length ?? 0 })
     } else {
       commit(data, added)
     }
@@ -115,16 +137,25 @@ export default function LeaderboardPage() {
     if (rows) settled.current = true
   }, [rows])
 
+  // fit after every render that can change cell text (rows, the flying card) and on resize/rotate
+  useLayoutEffect(() => fitCells(scope.current), [rows, intro, scope])
+  useEffect(() => {
+    const onResize = () => fitCells(scope.current)
+    addEventListener('resize', onResize)
+    return () => removeEventListener('resize', onResize)
+  }, [scope])
+
   // The entrance: big spotlight -> shrinks into the rank 1 slot -> steps down 1, 2, 3… to the real
-  // rank (past the "•••" gap if it's below the top 5) -> the table updates underneath -> hand-off.
+  // rank (past the "•••" if they're below the shown top) -> the table updates underneath -> hand-off.
   useEffect(() => {
     if (!intro) return
-    const { star, data, added } = intro
+    const { star, data, added, from } = intro
     const unit = unitRef.current.offsetHeight / 100
-    const slot = (i) => (HEADER_U + ROW_U * i) * unit
+    const shown = pitch(Math.max(from, data.length)) // spacing while descending (see setSpread)
+    const slot = (i, p = shown) => (HEADER_U + p * i) * unit
     const idx = data.findIndex((r) => r.id === star.id)
     const gap = idx > 0 && star.Rank > data[idx - 1].Rank + 1
-    const finalY = slot(idx) + (gap ? GAP_U * unit : 0)
+    const finalY = slot(idx, pitch(data.length)) // where the real row will be after commit
     const lastTopIdx = gap ? idx - 1 : idx // below the top: step through the shown top first
 
     ;(async () => {
@@ -144,7 +175,7 @@ export default function LeaderboardPage() {
       // step down one rank at a time
       for (let i = 1; i <= lastTopIdx; i++) {
         setShownRank(i + 1)
-        await animate('.lb-fly', { y: slot(i) }, { duration: 0.24, ease: 'easeInOut' })
+        await animate('.lb-fly', { y: i === idx ? finalY : slot(i) }, { duration: 0.24, ease: 'easeInOut' })
       }
       if (gap) {
         // past the gap to the real rank, the counter running fast
@@ -168,6 +199,7 @@ export default function LeaderboardPage() {
 
   // Flat list of keyed motion children so AnimatePresence can animate every enter/exit,
   // including the gap marker before a latest finisher appended below the top.
+  const gapU = pitch(spread) - ROW_H
   const items = []
   rows?.forEach((r, i) => {
     if (i > 0 && r.Rank > rows[i - 1].Rank + 1) {
@@ -179,10 +211,13 @@ export default function LeaderboardPage() {
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={spring}
-          className="relative mb-2 text-center text-label leading-none text-cream"
+          className="relative h-0"
           aria-hidden
         >
-          •••
+          {/* centred in the row gap above the appended row */}
+          <span className="absolute inset-x-0 -translate-y-1/2 text-center text-label leading-none text-cream" style={{ top: `calc(var(--spacing) * ${-gapU / 2})` }}>
+            •••
+          </span>
         </motion.p>,
       )
     }
@@ -196,8 +231,10 @@ export default function LeaderboardPage() {
         animate={{ opacity: 1, x: 0, scale: 1 }}
         exit={{ opacity: 0, x: '25%', transition: { duration: 0.35 } }} // pushed out of the top / old latest row
         transition={{ ...spring, delay: isNew && !landed ? 0.15 : 0 }}
-        className={`relative ${row} row-gradient mb-2 h-5.5 overflow-hidden text-cell ${r.Is_Latest ? latestRow : ''}`}
+        className={`relative ${row} row-gradient h-6.5 overflow-hidden text-row ${r.Is_Latest ? latestRow : ''}`}
+        style={{ marginBottom: `calc(var(--spacing) * ${gapU})` }}
         role="row"
+        data-fit
         aria-current={r.Is_Latest || undefined}
       >
         {isNew && (
@@ -211,7 +248,7 @@ export default function LeaderboardPage() {
           />
         )}
         <RankCell rank={r.Rank} roll={settled.current} />
-        <span role="cell">{r.Name}</span>
+        <span role="cell" className={nameCell}>{r.Name}</span>
         <span role="cell">{fmt(r.Total_Laps)}</span>
         <span role="cell">{fmt(r.Average_Speed)}</span>
         <span role="cell">{fmt(r.Total_Distance)}</span>
@@ -224,17 +261,18 @@ export default function LeaderboardPage() {
   return (
     <MotionConfig reducedMotion="user">
       <Frame variant="lb">
-        <h1 className="title-rule mt-9 mb-6 px-1 py-1.5 text-[calc(var(--spacing)*7)] font-bold italic leading-none">
+        <motion.h1 layout="position" transition={spring} className="title-rule mt-6 mb-6 px-1 py-1.5 text-[calc(var(--spacing)*7)] font-bold italic leading-none">
           LEADERBOARD
-        </h1>
+        </motion.h1>
 
-        <div ref={scope} className="relative w-full pb-6" role="table" aria-label="Leaderboard">
+        {/* layout="position": title + table glide to stay centred when the appended row comes or goes */}
+        <motion.div ref={scope} layout="position" transition={spring} className="lb-table relative w-[92%] pb-6" role="table" aria-label="Leaderboard">
           <i ref={unitRef} aria-hidden className="pointer-events-none invisible absolute h-[calc(var(--spacing)*100)] w-0" />
           {DIVIDERS.map((x) => (
             <i key={x} className="divider-fade absolute -top-1 bottom-0 w-0.5" style={{ left: `${x}%` }} />
           ))}
 
-          <div className={`relative ${row} mb-3 h-5.5 border-y-2 border-[#bbb] bg-brand text-head`} role="row">
+          <div className={`relative ${row} mb-3 h-6.5 border-y-2 border-[#bbb] bg-brand text-rowhead`} role="row" data-fit>
             {COLS.map((c) => <span key={c} role="columnheader">{c}</span>)}
           </div>
 
@@ -260,16 +298,16 @@ export default function LeaderboardPage() {
               </div>
 
               {/* Flying card: shares the row's look so it hands over to the real row seamlessly */}
-              <div className={`lb-fly ${row} row-gradient ${latestRow} absolute inset-x-0 top-0 z-20 h-5.5 overflow-hidden text-cell opacity-0`} aria-hidden>
+              <div className={`lb-fly ${row} row-gradient ${latestRow} absolute inset-x-0 top-0 z-20 h-6.5 overflow-hidden text-row opacity-0`} aria-hidden data-fit>
                 <RankCell rank={shownRank} roll={!counting} fast />
-                <span>{star.Name}</span>
+                <span className={nameCell}>{star.Name}</span>
                 <span>{fmt(star.Total_Laps)}</span>
                 <span>{fmt(star.Average_Speed)}</span>
                 <span>{fmt(star.Total_Distance)}</span>
               </div>
             </>
           )}
-        </div>
+        </motion.div>
 
         {soundBlocked && (
           <button
