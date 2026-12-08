@@ -1,0 +1,140 @@
+import { useEffect, useState } from 'react'
+import { AnimatePresence, motion } from 'framer-motion'
+import { HiArrowPath } from 'react-icons/hi2'
+import { api } from '../services/api'
+import Frame from '../components/Frame'
+
+const POLL_MS = 2000
+const RESET_MS = 5000
+const KEY = 'tvs-record-id' // survives a refresh mid-race so the record isn't orphaned
+const TITLES = { Created: 'READY?', Start: 'RACE ON', Complete: 'FINISHED', Cancelled: 'CANCELLED' }
+const fmt = (v) => +Number(v).toFixed(1)
+
+const bar =
+  'w-65 bar-gradient px-4 py-1 text-center text-label uppercase leading-snug wrap-anywhere placeholder:text-white focus:outline-none focus:shadow-[0_2px_0_var(--color-cream)]'
+const pill =
+  'min-w-22 cursor-pointer rounded-full border-2 border-white bg-brand px-4 py-0.75 text-label disabled:cursor-wait disabled:opacity-50'
+
+export default function RegistrationPage() {
+  const [record, setRecord] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const status = record?.Status
+
+  function show(r) {
+    if (r?.Status === 'Restart') r = null // Restart is final: the game resets, the tablet takes the next rider
+    setRecord(r)
+    if (r) localStorage.setItem(KEY, r.id)
+    else localStorage.removeItem(KEY)
+  }
+
+  useEffect(() => {
+    const id = localStorage.getItem(KEY)
+    if (id) api('GET', { id }).then(show, () => show(null))
+  }, [])
+
+  // The game moves Start -> Complete on its own; watch for it.
+  useEffect(() => {
+    if (status !== 'Start') return
+    const t = setInterval(
+      () => api('GET', { id: record.id }).then((r) => (setError(''), show(r)), (e) => setError(e.message)),
+      POLL_MS,
+    )
+    return () => clearInterval(t)
+  }, [status, record?.id])
+
+  // Cancelled: show it briefly, then back to a blank form. (Complete waits for RESTART, which
+  // is what tells the game to reset.)
+  useEffect(() => {
+    if (status !== 'Cancelled') return
+    const t = setTimeout(() => show(null), RESET_MS)
+    return () => clearTimeout(t)
+  }, [status])
+
+  async function run(call) {
+    setBusy(true)
+    setError('')
+    try {
+      show(await call())
+    } catch (e) {
+      setError(e.message)
+      // e.g. 409: the record moved on elsewhere. Resync so the screen can't get stuck.
+      if (record) api('GET', { id: record.id }).then(show, () => show(null))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function submit(e) {
+    e.preventDefault()
+    const form = new FormData(e.currentTarget)
+    const Name = form.get('name').trim()
+    if (!Name) return setError('Please enter a name')
+    run(() => api('POST', { Name, Age: Number(form.get('age')) }))
+  }
+
+  const setStatus = (Status) => run(() => api('PUT', { id: record.id, Status }))
+
+  return (
+    <Frame variant="reg">
+      <AnimatePresence mode="wait">
+        <motion.section
+          key={status ?? 'form'}
+          className="flex w-full flex-col items-center gap-3.5"
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -20 }}
+          transition={{ duration: 0.25 }}
+        >
+          <h1 className="mb-3.5 text-center text-title leading-none">{TITLES[status] ?? 'REGISTRATION'}</h1>
+
+          {!record && (
+            <form onSubmit={submit} className="flex flex-col items-center gap-3.5">
+              <input className={bar} name="name" placeholder="NAME:" aria-label="Name" required maxLength={40} autoComplete="off" />
+              <input className={bar} name="age" placeholder="AGE:" aria-label="Age" required type="number" min="1" max="120" step="1" inputMode="numeric" />
+              <button className={`${pill} mt-6`} disabled={busy}>SUBMIT</button>
+            </form>
+          )}
+
+          {status === 'Created' && (
+            <>
+              <p className={bar}>{record.Name}, {record.Age}</p>
+              <div className="mt-6 flex gap-4">
+                <button className={pill} disabled={busy} onClick={() => setStatus('Start')}>START</button>
+                <button className={`${pill} bg-transparent`} disabled={busy} onClick={() => setStatus('Cancelled')}>CANCEL</button>
+              </div>
+            </>
+          )}
+
+          {status === 'Start' && (
+            <>
+              <p className={bar}>{record.Name}</p>
+              <p className="animate-pulse text-label text-cream">Race in progress…</p>
+              {/* The backend only allows Restart after Complete, so it unlocks when the game reports the finish. */}
+              <button className={`${pill} mt-6 flex items-center gap-1.5`} disabled>
+                <HiArrowPath /> RESTART
+              </button>
+              <p className="text-head text-cream/70">Unlocks when the race finishes</p>
+            </>
+          )}
+
+          {status === 'Complete' && (
+            <>
+              <p className={bar}>{record.Name}</p>
+              <p className={bar}>LAPS: {fmt(record.Total_Laps)}</p>
+              <p className={bar}>SPEED: {fmt(record.Average_Speed)}</p>
+              <p className={bar}>DISTANCE: {fmt(record.Total_Distance)}</p>
+              <button className={`${pill} mt-6 flex items-center gap-1.5`} disabled={busy} onClick={() => setStatus('Restart')}>
+                <HiArrowPath /> RESTART
+              </button>
+            </>
+          )}
+
+          {status === 'Cancelled' && <p className={bar}>{record.Name}</p>}
+        </motion.section>
+      </AnimatePresence>
+
+      {error && <p className="mt-3 text-center text-head text-cream" role="alert">{error}</p>}
+    </Frame>
+  )
+}

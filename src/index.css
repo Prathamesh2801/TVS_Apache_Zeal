@@ -1,0 +1,71 @@
+@import 'tailwindcss';
+
+@font-face { font-family: Gilroy; font-weight: 600; src: url('./assets/Gilroy-SemiBold.ttf'); }
+@font-face { font-family: Gilroy; font-weight: 700; font-style: italic; src: url('./assets/gilroy-bold-italic.ttf'); }
+
+@theme {
+  --color-ink: #110b0d;
+  --color-brand: #e3171e;
+  --color-cream: #f7e2bf;
+  --font-gilroy: Gilroy, sans-serif;
+
+  /* Leaderboard: soft glow on the latest finisher's row */
+  --animate-glow: glow 1.4s ease-in-out infinite alternate;
+  @keyframes glow {
+    from { box-shadow: 0 0 0 0 transparent; }
+    to { box-shadow: 0 0 calc(var(--spacing) * 2.5) 0 var(--color-cream); }
+  }
+}
+
+/* Inline so var(--spacing) resolves on each element, i.e. scales with the frame (see `frame`). */
+@theme inline {
+  --text-title: calc(var(--spacing) * 7.6);
+  --text-tag: calc(var(--spacing) * 6.5);
+  --text-label: calc(var(--spacing) * 3);
+  --text-cell: calc(var(--spacing) * 2.7);
+  --text-head: calc(var(--spacing) * 2.4);
+}
+
+body { background: var(--color-ink); color: #fff; font: 600 16px var(--font-gilroy); }
+
+/* Page frame: artwork fills the whole screen on any ratio, no side bars.
+   --spacing is the content unit, so every spacing/size utility inside (w-43, gap-3.5…) scales with it.
+   - Portrait: art bands span the full width (anchored top/bottom); the content unit fits whichever
+     side is limiting (width, or height x design ratio), so wide tablets (3:4, 10:16) still fit.
+   - Landscape registration: the TFT art covers the screen; content sits in its free centre column
+     (26%-58% of the art's width, between the rider and the strokes).
+   - Landscape leaderboard: pillarboxed at the design ratio (the TV is portrait). */
+@layer components {
+  .frame {
+    --spacing: min(1vw, calc(1dvh * var(--ratio)));
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    background: var(--top) top / 100% auto no-repeat, var(--bottom) bottom / 100% auto no-repeat, var(--color-ink);
+  }
+  @media (orientation: landscape) {
+    .frame-reg {
+      --iw: max(100vw, calc(100dvh * 16 / 9)); /* rendered width of the 16:9 art under `cover` */
+      --spacing: min(calc(var(--iw) * 0.0049), calc(1dvh * 0.83));
+      padding-left: calc(var(--iw) * 0.26);
+      padding-right: calc(100vw - var(--iw) * 0.58);
+      background: var(--land) left center / cover no-repeat, var(--color-ink);
+    }
+    .frame-lb {
+      --w: calc(100dvh * var(--ratio));
+      --spacing: calc(var(--w) / 100);
+      width: var(--w);
+      margin-inline: auto;
+    }
+  }
+}
+
+/* Design gradients Tailwind classes can't express readably */
+@utility bar-gradient { background: linear-gradient(90deg, transparent, #6b0d11 15%, #b5141a 40%, var(--color-brand) 62%, #8a1015 85%, transparent); }
+@utility row-gradient { background: linear-gradient(90deg, #3a0a0c, #b5141a 30%, #d8191f 50%, #a51318 75%, #3a0a0c); }
+@utility divider-fade { background: linear-gradient(transparent, #bbb 8%, #888 85%, transparent); }
+@utility title-rule { border-block: 3px solid; border-image: linear-gradient(90deg, transparent, var(--color-brand), transparent) 1; }
+
+input[type='number'] { appearance: textfield; }
+input[type='number']::-webkit-inner-spin-button { display: none; }

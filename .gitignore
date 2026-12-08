@@ -1,0 +1,4 @@
+node_modules
+dist
+# client source designs, mockups and fonts: kept out of the public repo
+raw-assests/
