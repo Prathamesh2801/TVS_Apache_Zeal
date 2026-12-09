@@ -20,12 +20,11 @@
 /* Inline so var(--spacing) resolves on each element, i.e. scales with the frame (see `frame`). */
 @theme inline {
   --text-title: calc(var(--spacing) * 7.6);
-  --text-tag: calc(var(--spacing) * 6.5);
   --text-label: calc(var(--spacing) * 3);
   --text-cell: calc(var(--spacing) * 2.7);
   --text-head: calc(var(--spacing) * 2.4);
   --text-row: calc(var(--spacing) * 3.2); /* leaderboard rows */
-  --text-rowhead: calc(var(--spacing) * 2.7);
+  --text-rowhead: calc(var(--spacing) * 3);
 }
 
 body { background: var(--color-ink); color: #fff; font: 600 16px var(--font-gilroy); }
@@ -46,14 +45,14 @@ body { background: var(--color-ink); color: #fff; font: 600 16px var(--font-gilr
     align-items: center;
     background: var(--top) top / 100% auto no-repeat, var(--bottom) bottom / 100% auto no-repeat, var(--color-ink);
   }
-  /* Portrait leaderboard (the TV, 9:16). Paddings + logo take 63.3vw of height (they scale with width);
-     title + hashtag ~43 units (incl. a little air); the table (header + 5 or 6 rows + trailing dividers) is always 69.5 units.
+  /* Portrait leaderboard (the TV, 9:16). Paddings + logo take 62vw of height (they scale with width);
+     title + hashtag ~46 units (incl. a little air); the table (header + 5 or 6 rows + trailing dividers) is always 69.5 units.
      --u: page unit, shrunk on wide portraits (3:4) so it all fits. The table gets its own, larger
-     unit to fill the height left over (rows get taller, text bigger), capped at 1.1vw: the table's width
+     unit to fill the height left over (rows get taller, text bigger), capped at 1vw: the table's width
      doesn't grow, so beyond that the header words stop fitting their columns. */
   @media (orientation: portrait) {
-    .frame-lb { --u: min(1vw, calc((100dvh - 63.3vw) / 113)); --spacing: var(--u); }
-    .frame-lb .lb-table { --spacing: max(var(--u), min(1.1vw, calc((100dvh - 63.3vw - 43 * var(--u)) / 69.5))); }
+    .frame-lb { --u: min(1vw, calc((100dvh - 62vw) / 116)); --spacing: var(--u); }
+    .frame-lb .lb-table { --spacing: max(var(--u), min(1vw, calc((100dvh - 62vw - 46 * var(--u)) / 69.5))); }
   }
   @media (orientation: landscape) {
     .frame-reg, .frame-lb {

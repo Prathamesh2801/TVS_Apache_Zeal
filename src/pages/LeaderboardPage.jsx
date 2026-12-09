@@ -261,12 +261,12 @@ export default function LeaderboardPage() {
   return (
     <MotionConfig reducedMotion="user">
       <Frame variant="lb">
-        <motion.h1 layout="position" transition={spring} className="title-rule mt-6 mb-6 px-1 py-1.5 text-[calc(var(--spacing)*7)] font-bold italic leading-none">
+        <motion.h1 layout="position" transition={spring} className="title-rule mt-6 mb-6 px-1 py-1.5 text-[calc(var(--spacing)*8.5)] font-bold italic leading-none">
           LEADERBOARD
         </motion.h1>
 
         {/* layout="position": title + table glide to stay centred when the appended row comes or goes */}
-        <motion.div ref={scope} layout="position" transition={spring} className="lb-table relative w-[92%] pb-6" role="table" aria-label="Leaderboard">
+        <motion.div ref={scope} layout="position" transition={spring} className="lb-table relative w-[96%] pb-6" role="table" aria-label="Leaderboard">
           <i ref={unitRef} aria-hidden className="pointer-events-none invisible absolute h-[calc(var(--spacing)*100)] w-0" />
           {DIVIDERS.map((x) => (
             <i key={x} className="divider-fade absolute -top-1 bottom-0 w-0.5" style={{ left: `${x}%` }} />
