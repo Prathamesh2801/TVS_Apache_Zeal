@@ -8,7 +8,7 @@ import goodRunSound from '../assets/sounds/J_good-run.mp3'
 import newLeaderSound from '../assets/sounds/J_new-leader.mp3'
 
 const TOP = 5 // all-time board
-const RECENT = 5 // last 5 finishers (the server sends newest first); shown sorted by their all-time rank
+const RECENT = 5 // last 5 finishers outside the top 5, newest first, with their real all-time rank
 const POLL_MS = 3000
 const COLS = ['Rank', 'Name', 'Laps', 'Speed', 'Distance']
 const DIVIDERS = [3.7, 13.9, 48.3, 63.9, 79.4, 94.9] // column edges (% of width) from the design
@@ -18,10 +18,19 @@ const ids = (rows) => new Set(rows.map((r) => r.id))
 const goodRun = new Audio(goodRunSound) // every new finisher, during the rank steps
 const newLeader = new Audio(newLeaderSound) // bonus right after it, only for a new top 5
 const secs = (a, fallback) => (Number.isFinite(a.duration) ? a.duration : fallback)
+// Resolves once the sound has finished (at once if it isn't playing). Capped, so a sound that never
+// reports its end can't freeze the board.
+const finished = (a) =>
+  a.paused
+    ? Promise.resolve()
+    : new Promise((r) => {
+        ;['ended', 'pause', 'error'].forEach((e) => a.addEventListener(e, r, { once: true }))
+        setTimeout(r, (secs(a, 10) - a.currentTime + 1) * 1000)
+      })
 
 // Vertical layout of each board in --spacing units; must match the classes below (header h-6.5 + mb-3,
 // rows h-6.5 + GAP_U). Both boards always reserve 5 rows, so nothing moves as riders arrive.
-// The whole .lb-table (2 boards + "RECENT RIDERS" heading + pb) is 109 units: see index.css.
+// The whole .lb-table (top board with header + "RECENT RIDERS" heading + recent rows + pb) is 99.5 units: see index.css.
 const HEADER_U = 9.5
 const ROW_H = 6.5
 const GAP_U = 1.5
@@ -70,17 +79,19 @@ function RankCell({ rank, roll, fast }) {
   )
 }
 
-// One table: header + up to 5 rows. `fresh`: ids that just arrived (slide in + light sweep);
-// `landed`: the introduced rider, whose row appears in place under the flying card.
-function Board({ label, rows, fresh, landed, roll, boardRef, children }) {
+// One table: column header (unless `bare`) + up to 5 rows. `fresh`: ids that just arrived (slide in +
+// light sweep); `landed`: the introduced rider, whose row appears in place under the flying card.
+function Board({ label, rows, fresh, landed, roll, bare, boardRef, children }) {
   return (
     <div ref={boardRef} className="relative w-full" role="table" aria-label={label}>
       {DIVIDERS.map((x) => (
         <i key={x} className="divider-fade absolute -top-1 bottom-0 w-0.5" style={{ left: `${x}%` }} />
       ))}
-      <div className={`relative ${row} mb-3 h-6.5 border-y-2 border-[#bbb] bg-brand text-rowhead`} role="row" data-fit>
-        {COLS.map((c) => <span key={c} role="columnheader">{c}</span>)}
-      </div>
+      {!bare && (
+        <div className={`relative ${row} mb-3 h-6.5 border-y-2 border-[#bbb] bg-brand text-rowhead`} role="row" data-fit>
+          {COLS.map((c) => <span key={c} role="columnheader">{c}</span>)}
+        </div>
+      )}
       <div className="relative" style={{ minHeight: `calc(var(--spacing) * ${ROWS_U})` }}>
         {/* initial={false}: no entry animation on first load. popLayout: leaving rows animate out
             while the rest reflow immediately. */}
@@ -144,9 +155,12 @@ export default function LeaderboardPage() {
   const recentRef = useRef(null)
   const [scope, animate] = useAnimate()
 
-  function play(audio) {
+  // Never restarts a sound mid-play: waits for it to finish first. Resolves once playback has actually
+  // started (or was blocked), so the animation can be timed from the real start.
+  async function play(audio) {
+    await finished(audio)
     audio.currentTime = 0
-    audio.play().catch(() => setSoundBlocked(true))
+    await audio.play().catch(() => setSoundBlocked(true))
   }
 
   function commit(data, addedTop, addedRecent, landed = {}) {
@@ -161,12 +175,11 @@ export default function LeaderboardPage() {
 
   // Apply one update. A new latest finisher gets the full entrance (with sound); anything else
   // (e.g. two finishers between polls) just slides in.
-  function process(raw) {
-    const data = { ...raw, recent: [...raw.recent].sort((a, b) => a.Rank - b.Rank) }
+  function process(data) {
     const addedTop = newEntrants(prev.current?.top, data.top)
     const addedRecent = newEntrants(prev.current?.recent, data.recent)
     prev.current = { top: ids(data.top), recent: ids(data.recent) }
-    const star = addedRecent.find((r) => r.Is_Latest)
+    const star = [...addedTop, ...addedRecent].find((r) => r.Is_Latest) // a top 5 rider isn't in recent
     if (star) {
       busy.current = true
       setIntro({ star, data, addedTop, addedRecent })
@@ -213,7 +226,7 @@ export default function LeaderboardPage() {
 
   // The entrance: big spotlight -> shrinks into the rank 1 slot as good-run starts -> steps down
   // 1, 2, 3… in time with the sound, landing as it ends: on their top 5 slot, or (ranked lower) past
-  // the top 5 onto their slot on the recent board -> boards update underneath -> hand-off.
+  // the top 5 onto the head of the recent board -> boards update underneath -> hand-off.
   // A new top 5 then gets the new-leader bonus.
   useEffect(() => {
     if (!intro) return
@@ -223,8 +236,7 @@ export default function LeaderboardPage() {
     const topIdx = data.top.findIndex((r) => r.id === star.id)
     const inTop = topIdx >= 0
     const steps = inTop ? topIdx : data.top.length - 1 // slots stepped through on the top board
-    const recentIdx = data.recent.findIndex((r) => r.id === star.id)
-    const finalY = inTop ? topSlot(topIdx) : recentRef.current.offsetTop + (HEADER_U + PITCH * recentIdx) * unit
+    const finalY = inTop ? topSlot(topIdx) : recentRef.current.offsetTop // newest: first recent row (no header)
 
     ;(async () => {
       setShownRank(1)
@@ -236,7 +248,7 @@ export default function LeaderboardPage() {
       await sleep(800) // hold the spotlight
 
       // good-run plays from the drop to the landing; the steps share its length
-      play(goodRun)
+      await play(goodRun)
       const drop = 0.35
       const rest = Math.max(secs(goodRun, 2.6) - drop, 0.6)
       const per = rest / (steps + (inTop ? 0 : 2)) // the jump past the top 5 takes two steps' time
@@ -252,7 +264,7 @@ export default function LeaderboardPage() {
         await animate('.lb-fly', { y: i === topIdx ? finalY : topSlot(i) }, { duration: per, ease: 'easeInOut' })
       }
       if (!inTop) {
-        // past the top 5 to their recent slot, the counter running fast to the real rank
+        // past the top 5 to the recent board, the counter running fast to the real rank
         setCounting(true)
         const from = (data.top.at(-1)?.Rank ?? 0) + 1
         const counter = animateValue(from, star.Rank, { duration: per * 2, onUpdate: (v) => setShownRank(Math.round(v)) })
@@ -262,10 +274,11 @@ export default function LeaderboardPage() {
 
       // the rows underneath make room, the pushed-out row leaves
       commit(data, addedTop, addedRecent, inTop ? { top: star.id } : { recent: star.id })
-      if (inTop) play(newLeader) // bonus, right as good-run ends
+      const bonus = inTop && finished(goodRun).then(() => play(newLeader)) // bonus, right as good-run ends
       await sleep(500)
       setIntro(null) // the real row now sits exactly under the card
-      if (inTop) await sleep(secs(newLeader, 6.5) * 1000 - 500) // let the bonus finish before the next rider
+      await bonus
+      await Promise.all([finished(goodRun), finished(newLeader)]) // every sound plays out before the next rider
       busy.current = false
       if (queued.current) {
         const next = queued.current
@@ -296,7 +309,7 @@ export default function LeaderboardPage() {
             RECENT RIDERS
           </h2>
 
-          <Board label="Recent riders" rows={b.recent} fresh={b.freshRecent} landed={b.landedRecent} roll={settled.current} boardRef={recentRef} />
+          <Board label="Recent riders" rows={b.recent} fresh={b.freshRecent} landed={b.landedRecent} roll={settled.current} bare boardRef={recentRef} />
 
           {star && (
             <>
