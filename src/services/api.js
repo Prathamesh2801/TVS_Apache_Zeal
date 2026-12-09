@@ -15,11 +15,12 @@ export async function api(method, payload = {}) {
   return body.data
 }
 
-// Server-ranked Complete records: Total_Laps, then Total_Distance, then Average_Speed (ties: lower id).
-export async function getLeaderboard(limit) {
-  const res = await fetch(`${BASE}/leaderboard.php?limit=${limit}`, { cache: 'no-store' })
+// { top, recent }: the all-time top `limit` (server-ranked: Total_Laps, then Total_Distance, then
+// Average_Speed; ties: lower id) and the last `recent` finishers, newest first, each with their real Rank.
+export async function getLeaderboard(limit, recent) {
+  const res = await fetch(`${BASE}/leaderboard.php?limit=${limit}&recent=${recent}`, { cache: 'no-store' })
   const body = await res.json().catch(() => ({}))
-  if (res.status === 404 && body.message === 'Data not found') return [] // nobody has finished yet
+  if (res.status === 404 && body.message === 'Data not found') return { top: [], recent: [] } // nobody has finished yet
   if (!body.success) throw new Error(body.message || `Server error (${res.status})`)
-  return body.data
+  return { top: body.top, recent: body.recent }
 }

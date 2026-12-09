@@ -46,13 +46,10 @@ body { background: var(--color-ink); color: #fff; font: 600 16px var(--font-gilr
     background: var(--top) top / 100% auto no-repeat, var(--bottom) bottom / 100% auto no-repeat, var(--color-ink);
   }
   /* Portrait leaderboard (the TV, 9:16). Paddings + logo take 62vw of height (they scale with width);
-     title + hashtag ~46 units (incl. a little air); the table (header + 5 or 6 rows + trailing dividers) is always 69.5 units.
-     --u: page unit, shrunk on wide portraits (3:4) so it all fits. The table gets its own, larger
-     unit to fill the height left over (rows get taller, text bigger), capped at 1vw: the table's width
-     doesn't grow, so beyond that the header words stop fitting their columns. */
+     title + hashtag ~46 units (incl. a little air); .lb-table (top 5 + "RECENT RIDERS" + recent 5) is
+     always 109 units. One unit for all of it, so it fills the height and title and rows stay in proportion. */
   @media (orientation: portrait) {
-    .frame-lb { --u: min(1vw, calc((100dvh - 62vw) / 116)); --spacing: var(--u); }
-    .frame-lb .lb-table { --spacing: max(var(--u), min(1vw, calc((100dvh - 62vw - 46 * var(--u)) / 69.5))); }
+    .frame-lb { --spacing: min(1vw, calc((100dvh - 62vw) / 155)); }
   }
   @media (orientation: landscape) {
     .frame-reg, .frame-lb {
@@ -63,7 +60,7 @@ body { background: var(--color-ink); color: #fff; font: 600 16px var(--font-gilr
       background: var(--land) calc(50vw - var(--iw) * 0.42) center / var(--iw) auto no-repeat, var(--color-ink);
     }
     .frame-reg { --half: 0.16; --spacing: min(calc(var(--iw) * 0.0049), calc(1dvh * 0.83)); }
-    .frame-lb { --half: 0.195; --spacing: min(calc(var(--iw) * 0.0039), calc(1dvh * 0.72)); }
+    .frame-lb { --half: 0.195; --spacing: min(calc(var(--iw) * 0.0039), calc(1dvh * 0.56)); }
   }
 }
 
