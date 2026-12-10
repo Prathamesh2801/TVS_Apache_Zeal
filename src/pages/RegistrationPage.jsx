@@ -70,7 +70,7 @@ export default function RegistrationPage() {
     const form = new FormData(e.currentTarget)
     const Name = form.get('name').trim()
     if (!Name) return setError('Please enter a name')
-    run(() => api('POST', { Name, Age: Number(form.get('age')) }))
+    run(() => api('POST', { Name, Phone: `+91${form.get('phone')}` })) // Indian numbers: the rider types the 10 digits
   }
 
   const setStatus = (Status) => run(() => api('PUT', { id: record.id, Status }))
@@ -91,14 +91,33 @@ export default function RegistrationPage() {
           {!record && (
             <form onSubmit={submit} className="flex flex-col items-center gap-3.5">
               <input className={bar} name="name" placeholder="NAME:" aria-label="Name" required maxLength={40} autoComplete="off" />
-              <input className={bar} name="age" placeholder="AGE:" aria-label="Age" required type="number" min="1" max="120" step="1" inputMode="numeric" />
+              {/* 10-digit Indian mobile number; +91 is added on submit. Non-digits are dropped as typed.
+                  autoComplete off: a shared kiosk must not suggest the previous rider's number. */}
+              <label className="relative">
+              {/* fixed +91 so riders don't type the country code themselves */}
+              <span aria-hidden className="pointer-events-none absolute top-1/2 left-7 -translate-y-1/2 text-label">+91</span>
+              <input
+                className={bar}
+                name="phone"
+                placeholder="CONTACT NO:"
+                aria-label="Contact number"
+                required
+                type="tel"
+                inputMode="tel"
+                autoComplete="off"
+                pattern="[0-9]{10}"
+                title="Enter your 10-digit mobile number"
+                // digits only, max 10; a pasted +91 / 0 prefix is dropped (no maxLength: it would cut a paste before this cleans it)
+                onInput={(e) => { e.target.value = e.target.value.replace(/\D/g, '').replace(/^(91|0)(?=\d{10}$)/, '').slice(0, 10) }}
+              />
+              </label>
               <button className={`${pill} mt-6`} disabled={busy}>SUBMIT</button>
             </form>
           )}
 
           {status === 'Created' && (
             <>
-              <p className={bar}>{record.Name}, {record.Age}</p>
+              <p className={bar}>{record.Name}</p> {/* no phone on the public screen */}
               <div className="mt-6 flex gap-4">
                 <button className={pill} disabled={busy} onClick={() => setStatus('Start')}>START</button>
                 <button className={`${pill} bg-transparent`} disabled={busy} onClick={() => setStatus('Cancelled')}>CANCEL</button>

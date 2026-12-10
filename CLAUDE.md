@@ -19,9 +19,9 @@ Stack follows the user's `/react-architecture` standard: React + Vite + JSX, Tai
 - `base: './'` in vite.config, so `dist/` works from any subfolder. There's one `index.html`; the hash router covers both screens, so Apache needs no rewrites. Assets live in `src/assets` (imported, hashed), not `public/`.
 
 ## Backend contract (PHP, `api.php`; docs at the API base URL)
-Field names are case-sensitive: `id, Name, Age, Status, Total_Laps, Average_Speed, Total_Distance`.
+Field names are case-sensitive: `id, Name, Phone, Status, Total_Laps, Average_Speed, Total_Distance`. `Phone` (2026-12-10, replaced `Age`): a string of 7-15 digits with an optional leading `+`; older records return `Phone: null`; the leaderboard never includes it.
 ```
-POST {Name, Age}                    → Created
+POST {Name, Phone}                  → Created
 PUT  {id, Status:"Start"}           Created → Start       (registration page START button)
 PUT  {id, Status:"Cancelled"}       Created → Cancelled   (CANCEL button; not allowed after Start → 400)
 PUT  {id, Total_Laps, Average_Speed, Total_Distance} Start → Complete   (sent by the game, never by us)
@@ -33,12 +33,12 @@ GET  leaderboard.php?limit=5&recent=5&duplicate=false   {top, recent}: ranked Co
                                     last 5 finished players NOT in top (newest first, by Completed_At), each with its real
                                     all-time Rank. The most recently completed record has Is_Latest:true (in top or recent). Without `recent` the
                                     old shape ({data}, latest appended below the top) is returned; we don't use it.
-                                    Fields: Rank,id,Name,Age,Total_Laps,Total_Distance,Average_Speed,Completed_At,Is_Latest. 404 'Data not found' when none
+                                    Fields: Rank,id,Name,Total_Laps,Total_Distance,Average_Speed,Completed_At,Is_Latest. 404 'Data not found' when none
 ```
 Errors: 400 invalid input or wrong transition, 404 not found, 409 already Complete/Restart/Cancelled. Backend docs (with changelog) are at the API base URL.
 
 ## Registration flow (`pages/RegistrationPage.jsx`)
-`record.Status` drives the view: form → Created (START/CANCEL) → Start (polls `GET ?id` every 2s until the game completes; RESTART is shown but disabled because the backend rejects it here) → Complete (lap data + enabled RESTART; **no auto-reset**, since RESTART is what tells the game to reset) → `PUT Restart` → blank form. Cancelled auto-resets to the form after 5s. `show()` treats a Restart record as "no record". The current id is kept in `localStorage` so a refresh mid-race resumes. On a failed PUT it re-GETs the record so the screen can't get stuck.
+`record.Status` drives the view: form (NAME + CONTACT NO; the phone input takes exactly 10 digits behind a fixed "+91" label (non-digits and a pasted +91/0 prefix dropped as typed; no maxLength, which would cut a paste first) and the page sends `+91` + the digits, autocomplete off on the shared kiosk; the number is never shown on screen) → Created (START/CANCEL) → Start (polls `GET ?id` every 2s until the game completes; RESTART is shown but disabled because the backend rejects it here) → Complete (lap data + enabled RESTART; **no auto-reset**, since RESTART is what tells the game to reset) → `PUT Restart` → blank form. Cancelled auto-resets to the form after 5s. `show()` treats a Restart record as "no record". The current id is kept in `localStorage` so a refresh mid-race resumes. On a failed PUT it re-GETs the record so the screen can't get stuck.
 
 ## Leaderboard (`pages/LeaderboardPage.jsx`)
 - `getLeaderboard(TOP, RECENT)` polls `leaderboard.php?limit=5&recent=5` every 3s and gets `{top, recent}`. **The server ranks** (Total_Laps, then Total_Distance, then Average_Speed; ties: lower id); the page shows the server's `Rank` and does no sorting. Two stacked boards (`Board` component, same columns): **Top 5** all-time, then **RECENT RIDERS** (heading only, no column header row): the last 5 finishers outside the top 5 (`duplicate=false`), newest first, each with their real all-time rank. Stacked in landscape too, never side by side. A rider is never in both. Same-name riders are different records (keyed by id). The `Is_Latest` row glows (cream outline). Each board reserves 5 rows (`ROWS_U`), so nothing moves as riders arrive. Table is 96% wide; row text `text-row`/`text-rowhead`. **Cells never truncate**: one line (names may wrap to two), and `fitCells` (rows, flying card and headers carry `data-fit`) shrinks any cell that still doesn't fit, after each render and on resize. A 404 'Data not found' → both lists empty. leaderboard.php sends CORS headers and a plain GET needs no preflight, so the leaderboard works cross-origin.
