@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
+import { useNavigate } from 'react-router'
 import { HiArrowPath } from 'react-icons/hi2'
 import { api } from '../services/api'
+import { TERMS, draft, clearDraft } from '../services/terms'
 import Frame from '../components/Frame'
 
 const POLL_MS = 2000
@@ -19,6 +21,8 @@ export default function RegistrationPage() {
   const [record, setRecord] = useState(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [agreed, setAgreed] = useState(draft.agreed) // T&C tick; SUBMIT stays disabled until it's ticked
+  const navigate = useNavigate()
   const status = record?.Status
 
   function show(r) {
@@ -70,7 +74,8 @@ export default function RegistrationPage() {
     const form = new FormData(e.currentTarget)
     const Name = form.get('name').trim()
     if (!Name) return setError('Please enter a name')
-    run(() => api('POST', { Name, Phone: `+91${form.get('phone')}` })) // Indian numbers: the rider types the 10 digits
+    // Indian numbers: the rider types the 10 digits. Registered: the next rider starts from a blank form.
+    run(() => api('POST', { Name, Phone: `+91${form.get('phone')}` }).then((r) => (clearDraft(), setAgreed(false), r)))
   }
 
   const setStatus = (Status) => run(() => api('PUT', { id: record.id, Status }))
@@ -90,7 +95,18 @@ export default function RegistrationPage() {
 
           {!record && (
             <form onSubmit={submit} className="flex flex-col items-center gap-3.5">
-              <input className={bar} name="name" placeholder="NAME:" aria-label="Name" required maxLength={40} autoComplete="off" />
+              {/* defaultValue/onInput: the draft keeps what was typed while the rider reads the T&C */}
+              <input
+                className={bar}
+                name="name"
+                placeholder="NAME:"
+                aria-label="Name"
+                required
+                maxLength={40}
+                autoComplete="off"
+                defaultValue={draft.name}
+                onInput={(e) => (draft.name = e.target.value)}
+              />
               {/* 10-digit Indian mobile number; +91 is added on submit. Non-digits are dropped as typed.
                   autoComplete off: a shared kiosk must not suggest the previous rider's number. */}
               <label className="relative">
@@ -107,11 +123,28 @@ export default function RegistrationPage() {
                 autoComplete="off"
                 pattern="[0-9]{10}"
                 title="Enter your 10-digit mobile number"
+                defaultValue={draft.phone}
                 // digits only, max 10; a pasted +91 / 0 prefix is dropped (no maxLength: it would cut a paste before this cleans it)
-                onInput={(e) => { e.target.value = e.target.value.replace(/\D/g, '').replace(/^(91|0)(?=\d{10}$)/, '').slice(0, 10) }}
+                onInput={(e) => { draft.phone = e.target.value = e.target.value.replace(/\D/g, '').replace(/^(91|0)(?=\d{10}$)/, '').slice(0, 10) }}
               />
               </label>
-              <button className={`${pill} mt-6`} disabled={busy}>SUBMIT</button>
+              {/* wording and PDF from config.js (TERMS); the link opens the in-app reader (#/terms) */}
+              <div className="mt-2 flex w-65 items-center justify-center gap-2 text-head">
+                <input
+                  type="checkbox"
+                  id="terms"
+                  className="size-4 shrink-0 cursor-pointer accent-brand"
+                  checked={agreed}
+                  onChange={(e) => setAgreed((draft.agreed = e.target.checked))}
+                />
+                <label htmlFor="terms" className="cursor-pointer">
+                  {TERMS.TEXT}{' '}
+                  <button type="button" className="cursor-pointer text-cream underline underline-offset-2" onClick={() => navigate('/terms')}>
+                    {TERMS.LINK_TEXT}
+                  </button>
+                </label>
+              </div>
+              <button className={`${pill} mt-4`} disabled={busy || !agreed}>SUBMIT</button>
             </form>
           )}
 
