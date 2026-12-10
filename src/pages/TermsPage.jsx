@@ -12,6 +12,8 @@ const MAX_W = 1000 // px; pages fill the screen width up to this
 // T&C reader (#/terms), opened from the registration form. Tablets often can't show a PDF inline,
 // so pdf.js draws each page at the screen's width; the rider scrolls, then BACK returns to the
 // form (what they typed is kept, see `draft`).
+// The page scrolls inside its own box with the scrollbar's room always reserved: otherwise the
+// scrollbar appearing (once the pages make it tall) narrows the page, and every page redraws (flicker).
 export default function TermsPage() {
   const navigate = useNavigate()
   const box = useRef(null)
@@ -19,7 +21,6 @@ export default function TermsPage() {
   const [pages, setPages] = useState(0)
 
   useEffect(() => {
-    window.scrollTo(0, 0)
     const ro = new ResizeObserver(([e]) => setWidth(Math.min(MAX_W, Math.floor(e.contentRect.width))))
     ro.observe(box.current)
     return () => ro.disconnect()
@@ -30,7 +31,7 @@ export default function TermsPage() {
 
   const note = 'py-10 text-center text-lg text-cream'
   return (
-    <main className="min-h-dvh bg-ink font-gilroy">
+    <main className="fixed inset-0 overflow-y-auto bg-ink font-gilroy [scrollbar-gutter:stable]">
       <header className="sticky top-0 z-10 flex items-center gap-4 border-b-2 border-brand bg-ink/95 px-4 py-3">
         <button
           className="flex shrink-0 cursor-pointer items-center gap-2 rounded-full border-2 border-white bg-brand px-5 py-2 text-lg"

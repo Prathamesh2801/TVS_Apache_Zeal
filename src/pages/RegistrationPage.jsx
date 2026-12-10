@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useNavigate } from 'react-router'
-import { HiArrowPath } from 'react-icons/hi2'
+import { HiArrowPath, HiOutlineDocumentText } from 'react-icons/hi2'
 import { api } from '../services/api'
-import { TERMS, draft, clearDraft } from '../services/terms'
+import { TERMS, draft, clearDraft, loadTermsPage } from '../services/terms'
 import Frame from '../components/Frame'
 
 const POLL_MS = 2000
@@ -33,6 +33,7 @@ export default function RegistrationPage() {
   }
 
   useEffect(() => {
+    loadTermsPage() // warm the T&C reader so opening it is instant
     const id = localStorage.getItem(KEY)
     if (id) api('GET', { id }).then(show, () => show(null))
   }, [])
@@ -129,7 +130,7 @@ export default function RegistrationPage() {
               />
               </label>
               {/* wording and PDF from config.js (TERMS); the link opens the in-app reader (#/terms) */}
-              <div className="mt-2 flex w-65 items-center justify-center gap-2 text-head">
+              <div className="mt-2 flex w-65 flex-wrap items-center justify-center gap-x-2 gap-y-1.5 text-head">
                 <input
                   type="checkbox"
                   id="terms"
@@ -137,12 +138,15 @@ export default function RegistrationPage() {
                   checked={agreed}
                   onChange={(e) => setAgreed((draft.agreed = e.target.checked))}
                 />
-                <label htmlFor="terms" className="cursor-pointer">
-                  {TERMS.TEXT}{' '}
-                  <button type="button" className="cursor-pointer text-cream underline underline-offset-2" onClick={() => navigate('/terms')}>
-                    {TERMS.LINK_TEXT}
-                  </button>
-                </label>
+                <label htmlFor="terms" className="cursor-pointer">{TERMS.TEXT}</label>
+                {/* a real button, not a text link, so riders see they can open the T&C */}
+                <button
+                  type="button"
+                  className="flex cursor-pointer items-center gap-1 rounded-full border-2 border-cream px-2.5 py-0.5 text-cream active:bg-cream active:text-ink"
+                  onClick={() => navigate('/terms')}
+                >
+                  <HiOutlineDocumentText className="shrink-0" /> {TERMS.LINK_TEXT}
+                </button>
               </div>
               <button className={`${pill} mt-4`} disabled={busy || !agreed}>SUBMIT</button>
             </form>
